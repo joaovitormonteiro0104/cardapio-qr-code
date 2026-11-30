@@ -454,7 +454,14 @@ As três funções têm `execute` revogado de `anon` e liberado só pra `authent
 - Auditoria: `funcionario` só com papel ativo e `ator_id` = a própria matrícula; `cliente` só com o próprio `auth.uid()`; `sistema` só da equipe.
 - É uma EXCEÇÃO consciente à regra de ouro abaixo: listas de estados e igualdade de preço, nada além. A regra completa (transições, janela de edição) continua em `src/domain/*`.
 
-**Teste**: [`supabase/testes/rls_roteiro.sql`](supabase/testes/rls_roteiro.sql) cobre os 5 casos do item 3. Pode ser colado no SQL Editor ou rodado com `npx supabase db query --remote --yes -f supabase/testes/rls_roteiro.sql`; termina com um erro proposital que mostra o relatório e desfaz tudo. Atualize-o quando mudar políticas. [`supabase/testes/rls_abusos.sql`](supabase/testes/rls_abusos.sql) cobre os abusos da decisão 19 e os fluxos normais do app (24 casos, mesmo jeito de rodar).
+**Travas (decisão 27, migration `20261130000000_travas_seguranca.sql`)**: a avaliação de segurança de 2026-11-30 mostrou que a RLS não comparava o antes e o depois de um UPDATE. Triggers `before update`, que só valem para quem tem `auth.uid()` (migrations, service_role e painel passam livres), fecham:
+- **Para todos**: pedido `Cancelado`/`Finalizado` não muda; `Entregue` só vai a `Finalizado`; item de pedido encerrado não muda; conta `Fechada` não reabre nem muda a observação; conta `Paga` só vai a `Fechada`.
+- **Cliente**: toda mudança de pedido é uma transição (cancelar só dentro da janela livre, `janela_livre_aberta()` com 30 s de tolerância; chamar garçom só com `estado_anterior` = estado de antes); editar item só dentro da janela e com a conta `Aberta`; item removido não volta; não reabre a conta depois do "já paguei"; no máximo 10 pedidos a cada 5 minutos.
+- **Limites**: quantidade de 1 a 99 e no máximo 50 linhas por pedido.
+- **Auditoria**: o cliente só grava os 9 tipos de evento que o app dele gera, sempre sobre a própria conta; payload até 8 KB para todos.
+- Segunda EXCEÇÃO consciente ao "nada de regra em trigger" (§3), com o mesmo limite da decisão 19: o mínimo para o banco não aceitar dinheiro errado. `src/domain/*` continua sendo a regra completa; se mudar a janela de edição lá, confira `janela_livre_aberta()`.
+
+**Teste**: [`supabase/testes/rls_roteiro.sql`](supabase/testes/rls_roteiro.sql) cobre os 5 casos do item 3. Pode ser colado no SQL Editor ou rodado com `npx supabase db query --remote --yes -f supabase/testes/rls_roteiro.sql`; termina com um erro proposital que mostra o relatório e desfaz tudo. Atualize-o quando mudar políticas. [`supabase/testes/rls_abusos.sql`](supabase/testes/rls_abusos.sql) cobre os abusos da decisão 19 e os fluxos normais do app (24 casos, mesmo jeito de rodar). [`supabase/testes/travas_seguranca.sql`](supabase/testes/travas_seguranca.sql) cobre as travas da decisão 27 (abusos de cliente e funcionário e os fluxos normais, mesmo jeito de rodar).
 
 **Regra de ouro**: se uma política RLS precisa de IF/ELSE complexo, você está fazendo errado — esse IF/ELSE pertence a `src/domain/*`.
 
@@ -1115,11 +1122,15 @@ Decisões **confirmadas pelo dono do produto em 2026-11-09**:
 | 25 | (2026-11-13) Auditoria: payload de pedido/conta com `mesa` e `conta`; filtros por mesa, nº de conta/pedido e "Quem" (funcionário, clientes, sistema) aplicados na hora; CSV em português | 11, 15 |
 | 26 | (2026-11-16) Backup no **Backblaze B2**: GitHub Action diária às 03:00 (Fortaleza), `pg_dump` 17 em formato custom dos schemas `public`, `auth` e `storage`, criptografado com GPG (AES256) e enviado pela API S3 do B2 para bucket privado; retenção de 30 dias por regra de ciclo de vida do bucket | 16 |
 
+| 27 | (2026-11-30) Avaliação de segurança para a versão comercial: travas no banco por trigger (§7, "Travas"): estados finais imutáveis para todos, transições e janela do cliente conferidas no servidor, limites de quantidade/linhas/pedidos por minuto e auditoria do cliente restrita. Também: CSV da auditoria neutraliza fórmulas (`=`, `+`, `-`, `@`) e o `vercel.json` manda cabeçalhos de segurança (CSP, `X-Frame-Options: DENY`, `nosniff`, `Referrer-Policy`, `Permissions-Policy`, COOP). Se o app passar a carregar imagem ou API de outro domínio, inclua-o na CSP | 3, 6, 9, 10, 11, 12, 16 |
+
 Ainda em aberto: nenhuma no momento.
 
 ---
 
 ## 16. Histórico de revisões deste arquivo
+
+**Revisão 8 (2026-11-30)** — avaliação de segurança: §7 ganhou as travas por trigger e o teste `travas_seguranca.sql`; §15 decisão 27 (travas, CSV, cabeçalhos).
 
 **Revisão 7 (2026-11-16)** — item 16 (go-live) concluído em código: backup diário no B2 (decisão 26), §9 com os segredos do backup.
 

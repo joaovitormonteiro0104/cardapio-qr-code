@@ -21,7 +21,11 @@ export const SEPARADOR = ';'
 
 /** Escapa um campo: aspas duplicadas e envolve em aspas se tiver separador, aspas ou quebra de linha. */
 export function campoCsv(valor: string | null): string {
-  const texto = valor ?? ''
+  // Campo que começa com = + - @ (ou tab/CR) o Excel executa como fórmula:
+  // um nome de cliente como =HYPERLINK(...) viraria link no computador do
+  // contador. O apóstrofo na frente faz o Excel tratar como texto.
+  const bruto = valor ?? ''
+  const texto = /^[=+\-@\t\r]/.test(bruto) ? `'${bruto}` : bruto
   return /[";\r\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto
 }
 

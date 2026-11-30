@@ -18,6 +18,18 @@ describe('campoCsv', () => {
     expect(campoCsv('ele disse "oi"')).toBe('"ele disse ""oi"""')
     expect(campoCsv('linha1\nlinha2')).toBe('"linha1\nlinha2"')
   })
+
+  it('neutraliza fórmula no começo do campo (injeção de CSV no Excel)', () => {
+    expect(campoCsv('=HYPERLINK("http://x","clique")')).toBe(`"'=HYPERLINK(""http://x"",""clique"")"`)
+    expect(campoCsv('+55 85 9999')).toBe("'+55 85 9999")
+    expect(campoCsv('-2+3')).toBe("'-2+3")
+    expect(campoCsv('@SOMA(A1)')).toBe("'@SOMA(A1)")
+    expect(campoCsv('\tcmd')).toBe("'\tcmd")
+  })
+
+  it('não mexe em fórmula no meio do texto', () => {
+    expect(campoCsv('cliente: =ana')).toBe('cliente: =ana')
+  })
 })
 
 describe('dataHoraCsv', () => {
