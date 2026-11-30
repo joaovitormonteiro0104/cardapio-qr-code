@@ -180,5 +180,9 @@ begin
   exception when others then r := r || E'A17 rajada de pedidos: bloqueado -> OK\n'; end;
 
   reset role;
-  raise exception '%', r;
+  -- A API do Supabase corta mensagens longas: mostra o resumo e só o que falhou.
+  raise exception 'RESUMO: % OK, % FALHOU%',
+    (select count(*) from regexp_split_to_table(r, E'\n') l where l like '%-> OK%'),
+    (select count(*) from regexp_split_to_table(r, E'\n') l where l like '%FALHOU%'),
+    coalesce(E'\n' || (select string_agg(l, E'\n') from regexp_split_to_table(r, E'\n') l where l like '%FALHOU%'), '');
 end $$;

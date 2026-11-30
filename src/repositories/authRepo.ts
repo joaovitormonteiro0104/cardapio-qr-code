@@ -63,15 +63,27 @@ export async function entrarComoFuncionario(matricula: string, pin: string): Pro
 }
 
 /** Garante uma sessão (anônima) para o cliente da mesa. Reaproveita a existente. */
-export async function entrarComoCliente(): Promise<UsuarioAtual> {
-  const atual = await usuarioAtual()
-  if (atual) return atual
+// Login anônimo em andamento: chamadas simultâneas (ex.: o React em modo de
+// desenvolvimento roda o efeito duas vezes) esperam o MESMO login. Sem isso,
+// nasciam dois usuários anônimos e a tela guardava o id de um enquanto a
+// sessão salva era a do outro ("Pedido de Carla" no lugar de "Seu pedido").
+let loginAnonimoEmAndamento: Promise<UsuarioAtual> | null = null
 
-  const { data, error } = await supabase.auth.signInAnonymously()
-  if (error) throw new Error(`entrarComoCliente: ${error.message}`)
-  const usuario = paraUsuario(data.session)
-  if (!usuario) throw new Error('entrarComoCliente: sessão anônima não criada')
-  return usuario
+export function entrarComoCliente(): Promise<UsuarioAtual> {
+  loginAnonimoEmAndamento ??= (async () => {
+    try {
+      const atual = await usuarioAtual()
+      if (atual) return atual
+      const { data, error } = await supabase.auth.signInAnonymously()
+      if (error) throw new Error(`entrarComoCliente: ${error.message}`)
+      const usuario = paraUsuario(data.session)
+      if (!usuario) throw new Error('entrarComoCliente: sessão anônima não criada')
+      return usuario
+    } finally {
+      loginAnonimoEmAndamento = null
+    }
+  })()
+  return loginAnonimoEmAndamento
 }
 
 export async function sair(): Promise<void> {
